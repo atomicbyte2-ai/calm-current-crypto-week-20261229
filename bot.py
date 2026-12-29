@@ -7,8 +7,12 @@ day splits. That metric punishes variance hard: a single wild day costs
 far more than the same return spread evenly. So this bot deliberately
 trades small and diversified instead of concentrated and leveraged.
 
-* Universe: liquid spot coins only. No perpetuals, therefore no funding
-  bleed and no liquidation floor. Long or flat, never short.
+* Universe: liquid coins, traded as perpetuals where the venue lists
+  one and spot otherwise. Spot altcoin fills are volume-capped at the
+  touch and arrive in crumbs; a perpetual's cap is the whole shown
+  book, so an 8%-of-equity target actually fills. Notional stays at
+  most 8% of equity per name (about 0.4x account leverage in total),
+  far from any liquidation. Long or flat, never short.
 * Signal: hourly Kraken closes. Each coin is scored on a blend of its
   24h and 72h returns, divided by its recent hourly volatility, and it
   must also sit above its 48h exponential average to be eligible.
@@ -59,6 +63,14 @@ MIN_TRADE_FRAC = 0.012
 MIN_ORDER_USD = 250.0
 DAY_GAIN_LOCK = 0.005
 DAY_LOSS_CUT = -0.004
+# Coins with a Hyperliquid perpetual on the venue trade as perps
+# (fills actually arrive); the rest trade spot.
+PERP_BASES = {"AAVE", "BTC", "DOGE", "ETH", "NEAR", "SOL", "UNI", "XRP", "ZEC"}
+
+
+def trade_symbol(spot: str) -> str:
+    base = spot.removesuffix("-USD")
+    return f"{base}-PERP.HYPERLIQUID" if base in PERP_BASES else spot
 
 
 def http_json(url: str, key: str | None = None, payload: dict | None = None,
@@ -162,7 +174,8 @@ def main() -> int:
     account = http_json(f"{API}/v1/account", key=key)
     equity = float(account["equity"])
     positions_doc = http_json(f"{API}/v1/positions", key=key)
-    rows = positions_doc if isinstance(positions_doc, list) else positions_doc.get("positions", [])
+    rows = positions_doc if isinstance(positions_doc, list) else (
+        positions_doc.get("items") or positions_doc.get("positions", []))
     held: dict[str, tuple[float, str]] = {}
     for row in rows:
         qty = float(row.get("qty") or 0)
@@ -195,7 +208,10 @@ def main() -> int:
             scores[symbol] = scored[0]
         time.sleep(0.35)  # stay polite with the public feed
 
-    weights = target_weights(scores, scale)
+    spot_weights = target_weights(scores, scale)
+    weights = {trade_symbol(s): w for s, w in spot_weights.items()}
+    for spot in list(prices):
+        prices.setdefault(trade_symbol(spot), prices[spot])
     print(f"equity={equity:.2f} day_return={day_return:+.4%} scale={scale} ({mood})")
     print("targets:", {s: round(w, 4) for s, w in sorted(weights.items())})
 

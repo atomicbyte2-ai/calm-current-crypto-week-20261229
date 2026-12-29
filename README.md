@@ -14,8 +14,11 @@ over the UTC calendar-day splits of a seven-day race window.
 
 Gamma = 10 punishes variance hard. One wild day costs far more than the
 same return earned evenly, and one liquidation scores at the floor.
-So this bot never touches perpetuals, never shorts, and never lets one
-coin dominate:
+So this bot never shorts, keeps notional small enough that liquidation
+is not a realistic event, and never lets one coin dominate. Names
+with a listed perpetual trade as perpetuals, because spot altcoin
+fills are volume-capped at the touch and arrive in crumbs while a
+perpetual's cap is the whole shown book:
 
 - **Universe:** fifteen liquid spot coins (BTC, ETH, SOL, XRP, DOGE,
   ADA, LINK, AVAX, ZEC, LTC, SUI, NEAR, UNI, AAVE, XLM).

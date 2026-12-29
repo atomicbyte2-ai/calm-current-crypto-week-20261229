@@ -5,7 +5,11 @@ Scoring: annualized MPPM (gamma = 10) over eight UTC calendar-day
 splits, tie-break lower max drawdown, paid places need MPPM > 0.
 Hard gates: fresh agent, custom name and avatar, crypto fills only,
 at least 10 window fills, at least 80% of accepted orders tagged
-mf1.<commit8>.<n>, no liquidation (spot only, so none is possible).
+mf1.<commit8>.<n>, no liquidation (notional capped at 32% of equity,
+so none is realistic). First tick evidence: spot altcoin orders
+filled only crumbs under the venue volume cap (AAVE $35 of an $8,000
+target, ZEC $9), while ETH spot filled in full; names with a listed
+perpetual therefore trade as perpetuals, whose cap is the whole book.
 
 Early leaderboard shape (first hours): the leader ran a concentrated
 single-coin book to about +0.9% while the paid cutoff sat near zero.
