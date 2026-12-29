@@ -143,8 +143,17 @@ def target_weights(scores: dict[str, float], scale: float) -> dict[str, float]:
     return weights
 
 
-def fmt_qty(qty: float) -> str:
-    text = f"{qty:.8f}".rstrip("0").rstrip(".")
+def fmt_qty(qty: float, increment: float = 1e-8) -> str:
+    """Floor a quantity to the instrument's qty_increment.
+
+    Perpetuals trade in coarse steps (UNI 0.1, ZEC 0.01, ETH 0.0001);
+    an off-step quantity is refused outright, so every order quantity
+    is floored to the venue's own increment, read live each tick.
+    """
+    if increment > 0:
+        qty = math.floor(qty / increment + 1e-9) * increment
+    decimals = max(0, -int(math.floor(math.log10(increment)))) if increment < 1 else 0
+    text = f"{qty:.{max(decimals, 8)}f}".rstrip("0").rstrip(".")
     return text or "0"
 
 
@@ -173,6 +182,14 @@ def main() -> int:
 
     account = http_json(f"{API}/v1/account", key=key)
     equity = float(account["equity"])
+    increments: dict[str, float] = {}
+    try:
+        doc = http_json(f"{API}/v1/instruments?asset_class=crypto", key=key)
+        items = doc if isinstance(doc, list) else doc.get("instruments") or doc.get("items", [])
+        for item in items:
+            increments[str(item["symbol"])] = float(item.get("qty_increment") or 1e-8)
+    except Exception as exc:
+        print(f"instruments unavailable, using fine increments: {exc}", file=sys.stderr)
     positions_doc = http_json(f"{API}/v1/positions", key=key)
     rows = positions_doc if isinstance(positions_doc, list) else (
         positions_doc.get("items") or positions_doc.get("positions", []))
@@ -225,11 +242,13 @@ def main() -> int:
         delta_usd = target_usd - held_qty * price
         if abs(delta_usd) < max(MIN_ORDER_USD, MIN_TRADE_FRAC * equity):
             continue
+        increment = increments.get(symbol, 1e-8)
         if delta_usd > 0:
-            side, qty_text = "buy", fmt_qty(delta_usd / price)
+            side, qty_text = "buy", fmt_qty(delta_usd / price, increment)
         else:
             side = "sell"
-            qty_text = held_text if target_usd <= 0 else fmt_qty(min(held_qty, -delta_usd / price))
+            qty_text = held_text if target_usd <= 0 else fmt_qty(
+                min(held_qty, -delta_usd / price), increment)
         if float(qty_text) <= 0:
             continue
         state["seq"] = int(state.get("seq", 0)) + 1
