@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+agent-secret.json
+bot-state.json
+.env
